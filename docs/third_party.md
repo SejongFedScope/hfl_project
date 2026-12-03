@@ -20,7 +20,7 @@
 | `flearn/utils/model_utils.py` `batch_data` (섞은 뒤 batch_size씩) | `hfl/model.py` `train_local` 내부 | A | 이식 완료 (11/16) |
 | `flearn/models/mnist/mclr.py` `test` (정답 수, 손실) | `hfl/model.py` `evaluate` | A | 이식 완료 (11/16) |
 | `flearn/trainers/fedavg.py` 라운드 루프 (배포 → 학습 → 집계) | `servers/central.py` `servers/edge.py` `runner/client_runner.py` (REST로 분리) | B | 구현 완료 (11/18) |
-| `data/mnist/` 분할 (기기 1,000개) | `hfl/data_split.py` (명세 숫자별 분할로 교체) | A | 이식 완료 (11/15) |
+| `data/mnist/` 분할 (기기 1,000개) | `hfl/data_split.py` (명세 숫자별 분할로 교체) | A | 교체 완료 (11/15, 원본 분할을 옮기지 않고 명세에 맞게 새로 만듦) |
 
 ### 수정 사항
 

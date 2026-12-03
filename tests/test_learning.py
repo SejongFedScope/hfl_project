@@ -1,4 +1,4 @@
-"""A 검사 — 담당 A(이건), WBS 2.1.3 · 2.2.4 · 2.3.5. 실행: python -m tests.test_learning
+"""A 검사 — 담당 A(이건), WBS 2.1.3 · 2.2.4 · 2.3.5 · 7.A. 실행: python -m tests.test_learning
 
 모델 단독 확인(2.3.5): python -m tests.test_learning --sim [라운드수]
   Flask 없이 클라 6 → 엣지 2 → 중앙 루프를 돌리고 1단계(클라 6개 한 번에 평균)와 비교,
@@ -58,6 +58,26 @@ def test_two_stage_equals_flat():
         ea = weighted_average([ws[i] for i in a], [ns[i] for i in a])
         eb = weighted_average([ws[i] for i in b], [ns[i] for i in b])
         assert np.allclose(weighted_average([ea, eb], [3600, 3600]), flat)
+
+
+def test_two_stage_partial():
+    """docs/aggregation_check.md 5절: 일부 클라 미참여 (C3·C6 빠짐) → 엣지가 실제로 받은 표본 수로 가중하면
+    2단계 = 참여 클라만 한 번에 평균 = [1.5, 0.75, 0.75]. 참여 클라가 같으면 어느 엣지로 묶어도 같음"""
+    part = {c: v for c, v in HAND_CLIENTS.items() if c not in ("C3", "C6")}
+    rows = {e: [(n, w) for c, (ee, n, w) in part.items() if ee == e] for e in ("E1", "E2")}
+    e1 = weighted_average([w for _, w in rows["E1"]], [n for n, _ in rows["E1"]])
+    e2 = weighted_average([w for _, w in rows["E2"]], [n for n, _ in rows["E2"]])
+    assert np.allclose(e1, [5 / 3, 2 / 3, 2 / 3]) and np.allclose(e2, [1, 1, 1])
+    central = weighted_average([e1, e2], [300, 100])          # 엣지 실제 제출 표본 수 300 · 100
+    flat = weighted_average([w for _, n, w in part.values()], [n for _, n, _ in part.values()])
+    assert np.allclose(central, [1.5, 0.75, 0.75]) and np.allclose(central, flat)
+    # 같은 참여 클라 4명을 다르게 묶어도 (E1 = C1·C4, E2 = C2·C5) 결과 같음
+    g1, g2 = [part["C1"], part["C4"]], [part["C2"], part["C5"]]
+    a = weighted_average([w for _, _, w in g1], [n for _, n, _ in g1])
+    b = weighted_average([w for _, _, w in g2], [n for _, n, _ in g2])
+    assert np.allclose(weighted_average([a, b], [150, 250]), flat)
+    # 엣지를 배정 정원 기준 표본 수(400 · 200)로 잘못 가중하면 달라짐 → 실제 받은 표본 수로 가중해야 함
+    assert not np.allclose(weighted_average([e1, e2], [400, 200]), flat)
 
 
 def test_split_no_overlap():
@@ -196,7 +216,7 @@ if __name__ == "__main__":
         rest = [a for a in sys.argv[1:] if a != "--sim"]
         run_simulation(int(rest[0]) if rest else 5)
         sys.exit(0)
-    for t in (test_two_stage_hand_example, test_two_stage_equals_flat, test_split_no_overlap, test_model_basic, test_fedprox, test_qfedavg):
+    for t in (test_two_stage_hand_example, test_two_stage_equals_flat, test_two_stage_partial, test_split_no_overlap, test_model_basic, test_fedprox, test_qfedavg):
         try:
             t()
             print("PASS", t.__name__)
