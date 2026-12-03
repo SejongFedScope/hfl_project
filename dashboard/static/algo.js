@@ -150,6 +150,7 @@ function render_algo_table(groups) {
     ["최종 정확도", "final_acc", pct, true],
     ["최저 숫자 정확도", "final_min_digit_acc", pct, true],
     ["공정성 (클라별 공동 정확도 최솟값)", "final_own_acc_min", pct, true],
+    ["클라 간 표준편차", "final_own_acc_std", v => (v * 100).toFixed(1) + "%p", false],
     ["클라 모델 최솟값", "final_client_acc_min", pct, true],
     ["평균 변화량", "mean_update_norm", v => v.toFixed(2), null],
     ["하락 라운드 수", "acc_drop_rounds", v => v.toFixed(1), false],
