@@ -153,7 +153,7 @@ def make_algo_fixture(root):
                 results.append({"seed": seed, "exp_id": exp_id, "algorithm": algo, "mu": mu, "q": None, "local_epochs": e,
                                 "final_acc": acc[-1], "final_loss": 0.5, "best_acc": acc[-1], "final_min_digit_acc": acc[-1] - 0.09,
                                 "acc_drop_rounds": 0, "final_client_acc_min": 0.4, "mean_update_norm": 0.5 if mu else 1.0,
-                                "final_own_acc_min": 0.8, "final_own_acc_std": 0.03, "final_digit_acc_std": 0.07,
+                                "final_own_acc_min": 0.8, "final_digit_acc_std": 0.07,
                                 "history": [{"round": r + 1, "acc": a} for r, a in enumerate(acc)]})
     (out / "summary.json").write_text(json.dumps({"rounds": 3, "structure": "single_central", "seeds": [42, 7], "results": results}), encoding="utf-8")
 
