@@ -7,7 +7,7 @@ Flask 서버 없이 한 프로세스에서 라운드 루프를 돌림. 분할·�
 (클라 학습 seed 도 runner 의 client_seed 를 그대로 씀 → 같은 클라·같은 라운드는 같은 배치 순서).
 
 실행: python -m scripts.compare_algorithms                 (기본: epoch 1·5 × FedAvg, FedProx μ 0.01·0.1·1, 설정 시드)
-      python -m scripts.compare_algorithms --seeds 42 7 123 --epochs 1 5 10 --q 1 5 --q-epochs 1 --report   (보고서용 전체 비교)
+      python -m scripts.compare_algorithms --seeds 42 7 123 --epochs 1 5 10 --q 1 5 --q-epochs 1 5 10 --report   (보고서용 전체 비교)
       python -m scripts.compare_algorithms --seeds 42 --epochs 1 --mu 0 --q 1 --q-lscale 10   (q-FedAvg 보폭 진단, 문서 안 바꿈)
       python -m scripts.compare_algorithms --report-only      (실행 없이 summary.json 으로 문서만 다시 만듦)
 
