@@ -16,9 +16,9 @@
 
 | 역할 | 담당 | 파일 |
 |---|---|---|
-| A 학습·집계 | 이건 | `hfl/data_split.py` `hfl/model.py` `hfl/aggregate.py` `tests/test_learning.py` `docs/aggregation_check.md` `docs/third_party.md` |
+| A 학습·집계 | 이건 | `hfl/data_split.py` `hfl/model.py` `hfl/aggregate.py` `tests/test_learning.py` `docs/aggregation_check.md` `docs/third_party.md` `scripts/compare_algorithms.py` `docs/algorithm_comparison.md` |
 | B 서버·배정 | 윤효연 | `configs/` `hfl/common.py` `hfl/assign.py` `hfl/comm.py` `servers/` `runner/` `scripts/run_all.py` `tests/test_server.py` `docs/api.md` `docs/log_format.md` `README.md` `requirements.txt` |
-| C 모니터링 화면 | 김영헌 | `dashboard/` `scripts/make_report.py` `tests/test_dashboard.py` `tests/test_ui.py` `docs/dashboard.md` `docs/usability_test.md` |
+| C 모니터링 화면 | 김영헌 | `dashboard/` `scripts/make_report.py` `tests/test_dashboard.py` `tests/test_ui.py` `docs/dashboard.md` `docs/usability_test.md` `tests/test_suite.py` `.github/workflows/check.yml` |
 | 실험·검증 | 전원 | `docs/report.md`, 교차 검증 |
 
 ## 규칙
@@ -88,6 +88,9 @@ python -m runner.client_runner --method pref        # random, 또는 --inject, -
 
 ```
 hfl_project/
+├─ README.md                    B   설치·실행법
+├─ requirements.txt             B
+├─ .github/workflows/check.yml  C   push 마다 자동 검사
 ├─ configs/default.json         B   시드·초기 모델·분할·선호 순위·정원·서버 주소
 ├─ hfl/
 │  ├─ data_split.py             A   MNIST 로드, 숫자별 중복 없는 분할
@@ -100,13 +103,16 @@ hfl_project/
 ├─ runner/client_runner.py      B   클라 6개 순차 학습·제출
 ├─ scripts/
 │  ├─ run_all.py                B   서버 3개 띄우고 실험 일괄 실행
-│  └─ make_report.py            C   logs → 비교 표·그래프
+│  ├─ make_report.py            C   logs → 비교 표·그래프
+│  └─ compare_algorithms.py     A   심화: 알고리즘 비교 (FedAvg·FedProx·q-FedAvg)
 ├─ dashboard/                   C
 │  ├─ app.py                        로그 읽기 API
+│  ├─ runs.py                       '실험 실행' 탭 API
+│  ├─ templates/base.html           공통 틀
 │  ├─ templates/index.html          상단 KPI + 4영역 격자
-│  ├─ static/                       state.js(선택 상태) kpi.js structure.js comm.js data.js global.js style.css vendor/echarts.min.js
+│  ├─ static/                       state.js(선택 상태) kpi.js structure.js comm.js data.js global.js analysis.js algo.js run.js style.css vendor/echarts.min.js
 │  └─ sample_logs/                  손으로 만든 시험 로그
-├─ tests/test_learning.py (A), test_server.py (B), test_dashboard.py · test_ui.py (C), test_requirements.py (공동, 필수 6항목)
+├─ tests/test_learning.py (A), test_server.py (B), test_dashboard.py · test_ui.py (C), test_requirements.py (공동, 필수 6항목), test_suite.py (C, 전체 unittest)
 └─ docs/
    ├─ api.md                    B   ★약속
    ├─ log_format.md             B   ★약속
@@ -114,5 +120,6 @@ hfl_project/
    ├─ third_party.md            A   공개 코드(FedProx) 사용 기록·수정 사항·원본 실행 기록
    ├─ dashboard.md              C   화면 사용 설명서·시연 순서 (그림: docs/img/)
    ├─ usability_test.md         C
+   ├─ algorithm_comparison.md   A   심화: 알고리즘 비교 결과·해석
    └─ report.md                 공동
 ```
