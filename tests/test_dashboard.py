@@ -153,7 +153,7 @@ def make_algo_fixture(root):
                 results.append({"seed": seed, "exp_id": exp_id, "algorithm": algo, "mu": mu, "q": None, "local_epochs": e,
                                 "final_acc": acc[-1], "final_loss": 0.5, "best_acc": acc[-1], "final_min_digit_acc": acc[-1] - 0.09,
                                 "acc_drop_rounds": 0, "final_client_acc_min": 0.4, "mean_update_norm": 0.5 if mu else 1.0,
-                                "final_own_acc_min": 0.8, "final_digit_acc_std": 0.07,
+                                "final_own_acc_min": 0.8, "final_own_acc_std": 0.03, "final_digit_acc_std": 0.07,
                                 "history": [{"round": r + 1, "acc": a} for r, a in enumerate(acc)]})
     (out / "summary.json").write_text(json.dumps({"rounds": 3, "structure": "single_central", "seeds": [42, 7], "results": results}), encoding="utf-8")
 
@@ -228,6 +228,11 @@ def test_run_markers():
         runs._mark_ended("stopped")  # 두 실험 중 두 번째에서 중지한 경우
         assert not (root / "run-20990101-000000" / "exp_pref_seed42" / "ended.json").exists()
         assert c.get("/api/run-20990101-000000/exp_random_seed42/bundle").get_json()["ended"]["reason"] == "stopped"
+        info = c.get("/api/experiments/info").get_json()  # 화면 이름 꼬리표·비교 후보 고르기
+        done, cut_info = info["run-20990101-000000/exp_pref_seed42"], info["run-20990101-000000/exp_random_seed42"]
+        assert done == {**done, "tag": "R3", "ended": None, "done": 3, "rounds": 3}, done  # 기본 설정(20라운드)과 다른 값만, 옛 로그에 없는 칸은 기본값
+        assert cut_info["ended"] == "stopped" and cut_info["done"] == 1
+        assert done["key"] == info["run-20990101-000000-2/exp_pref_seed42"]["key"] == cut_info["key"]  # 배정 방식은 비교 조건이라 key 에 안 들어감
     finally:
         runs.job.update(proc=None, dir=None, tag=None, exps=[], marked=False, rounds=0)
         app.config["LOG_ROOT"] = SAMPLE_ROOT

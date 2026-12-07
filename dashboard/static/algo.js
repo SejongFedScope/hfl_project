@@ -149,7 +149,8 @@ function render_algo_table(groups) {
   const cols = [  // [제목, 필드, 형식, 클수록 좋음?(null = 좋고 나쁨 없음)]
     ["최종 정확도", "final_acc", pct, true],
     ["최저 숫자 정확도", "final_min_digit_acc", pct, true],
-    ["공정성 (클라별 공동 정확도 최솟값)", "final_own_acc_min", pct, true],
+    ["공정성: 클라별 최솟값", "final_own_acc_min", pct, true],  // 클라별 공동 정확도 = 공동 모델을 각 클라가 가진 숫자로만 평가
+    ["공정성: 클라 간 표준편차", "final_own_acc_std", v => (v * 100).toFixed(1) + "%p", false],  // 작을수록 클라 사이가 고름
     ["클라 모델 최솟값", "final_client_acc_min", pct, true],
     ["평균 변화량", "mean_update_norm", v => v.toFixed(2), null],
     ["하락 라운드 수", "acc_drop_rounds", v => v.toFixed(1), false],
@@ -177,7 +178,7 @@ function render_algo_table(groups) {
       const vals = g.map(x => x[f]);
       const td = Object.assign(document.createElement("td"), {className: "num", textContent: fmt(mean(vals))});
       if (vals.length > 1) td.append(Object.assign(document.createElement("small"), {textContent: `${fmt(Math.min(...vals))}~${fmt(Math.max(...vals))}`}));  // 범위는 둘째 줄
-      if (best[i] !== null && !is_ref(g) && Math.abs(means[i][r] - best[i]) < 1e-12) td.classList.add("diff");
+      if (best[i] !== null && !is_ref(g) && fmt(means[i][r]) === fmt(best[i])) td.classList.add("diff");  // 화면에 같은 값으로 보이면 같이 굵게
       tr.append(td);
     });
     tr.onmouseenter = () => { if (algo_ui.focus !== k) { algo_ui.focus = k; render_algo(); } };  // 다시 그려도 같은 줄이면 반복 안 함

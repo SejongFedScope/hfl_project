@@ -1,4 +1,4 @@
-const state = {exp: null, compare_exp: null, compare_manual: false, round: 1, hover: null, pinned: null, bundle: null, compare_bundle: null, tab: "overview"};  // hover·pinned = {type: "edge"|"client"|"digit", id}
+const state = {exp: null, compare_exp: null, compare_manual: false, exp_info: {}, round: 1, hover: null, pinned: null, bundle: null, compare_bundle: null, tab: "overview"};  // hover·pinned = {type: "edge"|"client"|"digit", id}
 const listeners = [];
 const charts = {};
 
@@ -273,24 +273,31 @@ function exp_label(e) {  // run-20261124-110040/exp_pref_seed42_fault → "화�
   const m = /^(?:run-\d{4}(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-(\d+))?\/)?exp_([a-z]+)_seed(\d+)((?:_(?:inject|fault))*)$/.exec(e);
   if (!m) return e;
   const [, mo, d, hh, mi, ss, k, method, seed, tail] = m;  // 같은 분에 돌린 실행도 구분되게 초·순번까지
+  const info = state.exp_info[e] || {};  // 기본 설정과 다른 값·중지 여부 (/api/experiments/info) → 같은 설정 이름이 여러 개여도 구분
   return (mo ? `화면 실행 ${mo}/${d} ${hh}:${mi}:${ss}${k ? ` (${k})` : ""} · ` : "") + ({pref: "선호", random: "무작위"}[method] || method) + ` · 시드 ${seed}` +
-    (tail.includes("inject") ? " · 결함 주입" : "") + (tail.includes("fault") ? " · 지연·중단" : "");
+    (tail.includes("inject") ? " · 결함 주입" : "") + (tail.includes("fault") ? " · 지연·중단" : "") + (info.tag ? ` · ${info.tag}` : "") +
+    (info.ended ? ` · ${{stopped: "중지", failed: "실패", interrupted: "끊김"}[info.ended] || "멈춤"} R${info.done}` : "");
 }
 
 function is_variant(e) { return /_(inject|fault)/.test(e); }  // 결함 주입·지연·중단 실험
 
 function exp_seed(e) { const m = /_seed(\d+)/.exec(e); return m ? m[1] : null; }
 
-function default_compare(exp, exps) {  // 결함·지연 실험 → 꼬리표를 하나씩 뗀 실험(같은 실행 → 기존), 기본 실험 → 시드가 같고 배정 방식이 다른 실험
+function default_compare(exp, exps) {  // 결함·지연 실험 → 꼬리표를 하나씩 뗀 실험, 기본 실험 → 시드가 같고 배정 방식이 다른 실험
   const folder = e => (e.includes("/") ? e.split("/")[0] + "/" : "");
-  const name = exp.slice(folder(exp).length);
-  for (let n = name; /_(inject|fault)$/.test(n);) {  // exp_pref_seed42_inject_fault → _inject → 기본
+  const bare = e => e.slice(folder(e).length);
+  const info = e => state.exp_info[e] || {};
+  const good = e => info(e).key === info(exp).key && !info(e).ended && info(e).done >= info(e).rounds;  // 설정이 같고 끝까지 돈 실험
+  const near = list => [...list.filter(e => folder(e) === folder(exp)), ...list.filter(e => !folder(e)),
+    ...list.filter(e => folder(e) && folder(e) !== folder(exp)).reverse()];  // 같은 실행 → 기존 실험 → 최근 실행
+  const pick = list => { const l = near(list.filter(e => e !== exp)); return l.find(good) ?? l[0]; };
+  for (let n = bare(exp); /_(inject|fault)$/.test(n);) {  // exp_pref_seed42_inject_fault → _inject → 기본
     n = n.replace(/_(inject|fault)$/, "");
-    for (const cand of [folder(exp) + n, n]) if (cand !== exp && exps.includes(cand)) return cand;
+    const hit = pick(exps.filter(e => bare(e) === n));
+    if (hit) return hit;
   }
-  const same_seed = exps.filter(e => e !== exp && exp_seed(e) === exp_seed(exp) && exp_method(e) !== exp_method(exp));
-  const plain = same_seed.filter(e => !is_variant(e));
-  return plain.find(e => folder(e) === folder(exp)) ?? plain[0] ?? same_seed[0] ?? exps.find(e => e !== exp) ?? exp;  // 맞는 게 없으면 아무거나 (설정이 다르면 비교 패널이 그렇다고 알림)
+  const same_seed = exps.filter(e => exp_seed(e) === exp_seed(exp) && exp_method(e) !== exp_method(exp));
+  return pick(same_seed.filter(e => !is_variant(e))) ?? pick(same_seed) ?? exps.find(e => e !== exp) ?? exp;  // 맞는 게 없으면 아무거나 (설정이 다르면 비교 패널이 그렇다고 알림)
 }
 
 function auto_compare() {  // 사용자가 비교 실험을 직접 고른 적이 없으면 지금 실험에 맞는 비교 실험으로
@@ -300,12 +307,20 @@ function auto_compare() {  // 사용자가 비교 실험을 직접 고른 적이
   if (want !== state.compare_exp) { cmp.value = want; load_compare(want); }
 }
 
-function add_new_experiments(exps) {  // 실행 중에 새로 생긴 실험을 선택 상자에 추가
+async function refresh_exp_info() {  // 실험 이름(설정 차이·중지)과 비교 실험 고르기에 쓰는 정보를 다시 받아 이름을 고침
+  try { state.exp_info = await fetch_json("/api/experiments/info"); } catch (err) { return; }
+  for (const id of ["exp", "compare_exp"]) for (const o of document.getElementById(id).options) o.textContent = exp_label(o.value);
+}
+
+async function add_new_experiments(exps) {  // 실행 중에 새로 생긴 실험을 선택 상자에 추가
+  let added = false;
   for (const id of ["exp", "compare_exp"]) {
     const sel = document.getElementById(id);
     const have = new Set([...sel.options].map(o => o.value));
-    exps.filter(e => !have.has(e)).forEach(e => sel.add(new Option(exp_label(e), e)));
+    exps.filter(e => !have.has(e)).forEach(e => { sel.add(new Option(exp_label(e), e)); added = true; });
   }
+  const moving = Object.values(state.exp_info).some(x => !x.ended && x.done < x.rounds);  // 실행 중인 실험이 끝나거나 멈추면 이름·비교 후보가 바뀜
+  if (added || moving) await refresh_exp_info();
   auto_compare();  // 처음엔 실험이 하나뿐이라 자기와 비교 중 → 맞는 실험이 생기면 바꿈
 }
 
@@ -313,7 +328,7 @@ async function poll() {
   if (polling || !live_on()) return;
   polling = true;
   try {
-    add_new_experiments(await fetch_json("/api/experiments"));
+    await add_new_experiments(await fetch_json("/api/experiments"));
     const b = state.bundle;
     if (unfinished(b)) {
       const exp = state.exp;
@@ -386,6 +401,7 @@ async function init() {
   }
   const sel = document.getElementById("exp");
   const cmp = document.getElementById("compare_exp");
+  try { state.exp_info = await fetch_json("/api/experiments/info"); } catch (err) { /* 없으면 이름만으로 */ }
   for (const e of exps) {
     sel.add(new Option(exp_label(e), e));
     cmp.add(new Option(exp_label(e), e));

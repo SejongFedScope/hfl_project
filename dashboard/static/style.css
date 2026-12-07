@@ -70,7 +70,7 @@ body {
 }
 #top h1 { margin: 0 8px 0 0; font-size: 17px; font-weight: 700; white-space: nowrap; }
 #top > *, .tabs button, .control { white-space: nowrap; flex-shrink: 0; }  /* 머리말 글자가 쪼개지지 않게 */
-.control select { max-width: 280px; text-overflow: ellipsis; }  /* run-…/exp_… 처럼 긴 실험 이름 */
+.control select { max-width: 240px; text-overflow: ellipsis; }  /* 긴 실험 이름은 … (펼친 목록엔 전체 이름) */
 .control { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
 .control select {
   font: inherit; color: var(--text-primary); background: var(--sunken);

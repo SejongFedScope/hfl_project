@@ -271,7 +271,7 @@ def check_headline(browser, url, errors):
     pg.wait_for_function("() => state.compare_bundle")
     expect(hl).to_contain_text("핵심 결과")
     expect(hl).to_contain_text("선호 충족도")  # 선호 vs 무작위 (시드 42)
-    assert pg.locator("#exp option:checked").inner_text() == "선호 · 시드 42"
+    assert pg.locator("#exp option:checked").inner_text() == "선호 · 시드 42 · R3"  # 시험 로그는 3라운드 → 기본 설정(20)과 다른 값이 이름에
     kpi = pg.evaluate(KPI)
     assert kpi[-1][0].startswith("평균 ") and "위반 0" in kpi[-1][1], kpi[-1]  # 배정 상태
     assert pg.evaluate("() => chart_of('p_compare_chart').getOption().series.length") == 2  # 두 실험 엣지×숫자
@@ -335,6 +335,13 @@ def check_compare_caption(browser, url, errors):
         b.train = b.train.map(x => (x.round === 6 && x.target === 'C6' ? {...x, participated: false} : x));  // 마지막 라운드에 빠짐
         notify(); }""")
     assert "R7 부터" not in cap(), cap()
+    pick = pg.evaluate("""() => { const k = (lr) => JSON.stringify([42, lr]), done = {done: 20, rounds: 20};
+      state.exp_info = {"run-1/exp_pref_seed42_fault": {key: k(0.05), ...done}, "run-1/exp_random_seed42": {key: k(0.05), ...done},
+        "exp_pref_seed42": {key: k(0.1), ...done}, "run-2/exp_pref_seed42": {key: k(0.05), ...done},
+        "run-3/exp_pref_seed42": {key: k(0.05), ended: "stopped", done: 4, rounds: 20}};
+      const all = Object.keys(state.exp_info);
+      return [default_compare("run-1/exp_pref_seed42_fault", all), default_compare("run-1/exp_random_seed42", all)]; }""")
+    assert pick == ["run-2/exp_pref_seed42", "run-2/exp_pref_seed42"], pick  # 설정이 같고 끝까지 돈 것 (기존 실험은 학습률 다름, run-3 은 중지)
     pg.close()
 
 

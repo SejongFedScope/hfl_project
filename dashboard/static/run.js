@@ -218,9 +218,9 @@ function render_run_status(st) {
   run_ui.running = st.running;
   const el = run_val("run_state");
   let text = "", bad = false;
-  if (st.running) text = `실행 중 · ${st.tag} · ${st.exps.join(", ")}`;
+  if (st.running) text = `실행 중 · ${st.tag} · ${st.exps.map(exp_label).join(", ")}`;
   else if (st.stopped) text = `중지함 · ${st.tag} (거기까지의 로그만 남음)`;
-  else if (st.tag && st.returncode === 0) text = `끝 · ${st.tag} · 실험 목록에서 ${st.exps.join(", ")}`;
+  else if (st.tag && st.returncode === 0) text = `끝 · ${st.tag} · 실험 목록에서 ${st.exps.map(exp_label).join(", ")}`;
   else if (st.tag) { text = `실패 (종료 코드 ${st.returncode}) · 아래 실행 기록 확인`; bad = true; }
   el.textContent = text;
   el.classList.toggle("bad", bad);
@@ -235,7 +235,7 @@ async function run_watch_step() {  // 실행 상태 갱신 + 새 실험이 생�
   render_run_status(st);
   if (!run_ui.switched || !run_ui.compared) {
     const exps = await fetch_json("/api/experiments");
-    if (state.bundle !== null) add_new_experiments(exps);  // 선택 상자에 먼저 넣어야 값을 고를 수 있음
+    if (state.bundle !== null) await add_new_experiments(exps);  // 선택 상자에 먼저 넣어야 값을 고를 수 있음
     const [first, second] = st.exps;
     if (!run_ui.switched && exps.includes(first)) {
       run_ui.switched = true;

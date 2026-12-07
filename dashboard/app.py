@@ -120,7 +120,7 @@ def algo():
     root = app.config["LOG_ROOT"] / "algo_compare"
     if not (root / "summary.json").exists():
         return jsonify(message="알고리즘 비교 결과가 없음",
-                       hint="python -m scripts.compare_algorithms --seeds 42 7 123 --epochs 1 5 10 --q 1 5 --q-epochs 1"), 404
+                       hint="python -m scripts.compare_algorithms --seeds 42 7 123 --epochs 1 5 10 --q 1 5 --q-epochs 1 5 10 --report"), 404
     try:
         summary = read_json(root / "summary.json")
         results = summary["results"]
@@ -139,6 +139,36 @@ def algo():
 def experiments():
     """→ 실험 ID 목록"""
     return jsonify(exp_names())
+
+
+SAME_KEYS = ["seed", "rounds", "init_model", "local_epochs", "lr", "batch_size", "samples_per_client", "client_digits",
+             "edge_capacity", "client_prefs", "edge_prefs"]  # 이게 같아야 비교할 만한 실험 (배정 방식·결함·지연은 비교하려는 조건이라 뺌)
+
+
+def exp_tag(cfg, base):
+    """기본 설정(configs/default.json)과 다른 값 → 이름 뒤에 붙일 짧은 글 ('R10 · 학습률 0.05')"""
+    show = {"rounds": "R{}", "lr": "학습률 {}", "local_epochs": "epoch {}", "batch_size": "배치 {}", "samples_per_client": "클라당 {}장",
+            "init_model": "초기 모델 {}", "edge_capacity": "정원 {}", "client_digits": "분할 바꿈", "client_prefs": "선호 바꿈", "edge_prefs": "선호 바꿈"}
+    cfg = {**base, **cfg}  # 옛 로그에 없는 칸(init_model 등)은 그때 기본값과 같음
+    tags = [t.format(cfg[k]) for k, t in show.items() if cfg.get(k) != base.get(k)]
+    if cfg.get("inject") and cfg.get("inject_round") != base.get("inject_round"):
+        tags.append(f"주입 R{cfg['inject_round']}")
+    if cfg.get("fault_on") and cfg.get("fault") != base.get("fault"):
+        tags.append("지연 설정 바꿈")
+    return " · ".join(dict.fromkeys(tags))  # '선호 바꿈' 두 번 안 나오게
+
+
+@app.get("/api/experiments/info")
+def experiments_info():
+    """→ {실험 ID: {"tag", "key", "ended", "done", "rounds"}} — 화면 실험 이름(설정 차이·중지 표시)과 비교 실험 자동 지정에 씀"""
+    base, out = load_config(), {}
+    for e in exp_names():
+        d = app.config["LOG_ROOT"] / e
+        cfg = read_json(d / "config.json")
+        ended = ended_of(e, d)
+        out[e] = {"tag": exp_tag(cfg, base), "key": json.dumps([cfg.get(k, base.get(k)) for k in SAME_KEYS]),
+                  "ended": ended and ended["reason"], "done": done_rounds(d), "rounds": cfg["rounds"]}
+    return jsonify(out)
 
 
 @app.get("/api/<path:exp>/bundle")
