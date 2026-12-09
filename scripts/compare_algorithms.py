@@ -10,10 +10,11 @@ Flask 서버 없이 한 프로세스에서 라운드 루프를 돌림. 분할·�
       python -m scripts.compare_algorithms --seeds 42 7 123 --epochs 1 5 10 --q 1 5 --q-epochs 1 5 10 --report   (보고서용 전체 비교)
       python -m scripts.compare_algorithms --seeds 42 --epochs 1 --mu 0 --q 1 --q-lscale 10   (q-FedAvg 보폭 진단, 문서 안 바꿈)
       python -m scripts.compare_algorithms --report-only      (실행 없이 summary.json 으로 문서만 다시 만듦)
+      python -m scripts.compare_algorithms --baseline --seeds 42 7 123   (기준선, 알고리즘 비교 아님: 클라 혼자 학습 · FedAvg · 데이터를 모은 중앙 학습)
 
 결과: logs/algo_compare/<exp_id>/ 에 config.json, split.json, train.jsonl (형식은 docs/log_format.md 와 같음,
       엣지가 없어서 assignment.json·comm.jsonl 은 만들지 않음 → 기존 화면 실험 목록에는 안 나타남)
-      logs/algo_compare/summary.json 에 실험별 요약.
+      logs/algo_compare/summary.json 에 실험별 요약. --baseline 은 logs/algo_compare/baseline.json 에 따로 저장 (summary 는 그대로).
       --report 이면 docs/algorithm_comparison.md 의 <!-- auto:... --> 구간(표)과 docs/img/algo_acc_e*.svg(그래프) 갱신.
 """
 import argparse
@@ -215,6 +216,39 @@ def build_doc(res):
     print(f"{DOC.relative_to(BASE_DIR)} 갱신")
 
 
+def run_baseline(cfg, data, split, rounds):
+    """기준선: 연합학습 자체의 효과(혼자 학습 대비)와 비용(데이터를 모은 중앙 학습 대비). 알고리즘 비교가 아님.
+    방법은 FedAvg 로 두고 데이터가 있는 곳만 바꿔, 같은 학습량으로 비교 (로컬 epoch 1 기준).
+    학습량: FedAvg 는 라운드마다 클라 6명이 1,200장씩 1 epoch = 7,200장을 한 번 봄.
+      - 혼자 학습: 클라마다 자기 1,200장만 rounds 번 학습 (집계 없음), 같은 client_seed
+      - FedAvg: run_one 과 같은 단일 중앙 집계 (= 필수 실험의 공동 모델)
+      - 중앙 학습: 7,200장을 한곳에 모아 라운드마다 1 epoch (분할·모델·학습률·배치·초기 모델 같음)
+    평가는 모두 공통 시험 10,000장. → 라운드별 정확도 dict
+    """
+    cids = sorted(split)
+    x, y = data["train_x"], data["train_y"]
+    ev = lambda w: evaluate(w, data["test_x"], data["test_y"])
+    w_loc = {c: init_weights(cfg) for c in cids}
+    w_fed = init_weights(cfg)
+    w_cen = init_weights(cfg)
+    pool = np.concatenate([split[c] for c in cids])                    # 7,200장 (클라 사이 겹침 0)
+    hist = []
+    for r in range(1, rounds + 1):
+        for c in cids:                                                  # 혼자 학습: 집계 없이 자기 모델을 이어서 학습
+            w_loc[c], _ = train_local(w_loc[c], x[split[c]], y[split[c]], cfg, client_seed(cfg, r, c))
+        ups = [train_local(w_fed, x[split[c]], y[split[c]], cfg, client_seed(cfg, r, c))[0] for c in cids]
+        w_fed = weighted_average(ups, [len(split[c]) for c in cids])
+        w_cen, _ = train_local(w_cen, x[pool], y[pool], cfg, cfg["seed"] * 1_000_000 + r * 1_000)   # 클라 seed(+1~6)와 겹치지 않게 +0
+        loc = [ev(w_loc[c])[0] for c in cids]
+        fed, cen = ev(w_fed), ev(w_cen)
+        hist.append({"round": r, "local_mean": float(np.mean(loc)), "local_min": min(loc), "local_max": max(loc),
+                     "fedavg": fed[0], "fedavg_loss": fed[1], "fedavg_min_digit": min(fed[2]),
+                     "central": cen[0], "central_loss": cen[1], "central_min_digit": min(cen[2])})
+        print(f"[baseline seed{cfg['seed']}] round {r:2d}  혼자 평균={hist[-1]['local_mean']:.4f}  "
+              f"FedAvg={fed[0]:.4f}  중앙={cen[0]:.4f}")
+    return {"seed": cfg["seed"], "local_epochs": cfg["local_epochs"], "final": hist[-1], "history": hist}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rounds", type=int, default=None, help="기본: 설정 파일 rounds")
@@ -227,6 +261,8 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=None, help="시드 값들 (기본: 설정 파일 seed). 시드마다 분할도 다시 만듦")
     ap.add_argument("--report", action="store_true", help="실행 후 docs/algorithm_comparison.md 표·그래프 갱신")
     ap.add_argument("--report-only", action="store_true", help="실행 없이 summary.json 으로 문서만 갱신")
+    ap.add_argument("--baseline", action="store_true",
+                    help="기준선만 실행: 클라 혼자 학습 · FedAvg · 데이터를 모은 중앙 학습 (local epoch 1) → baseline.json")
     args = ap.parse_args()
 
     base = load_config()
@@ -236,6 +272,20 @@ def main():
         return
     rounds = args.rounds or base["rounds"]
     data = load_mnist(base)
+
+    if args.baseline:
+        out = []
+        for sd in args.seeds or [base["seed"]]:
+            cfg = dict(base, seed=sd, local_epochs=1)
+            out.append(run_baseline(cfg, data, make_split(cfg, data["train_y"]), rounds))
+        write_json(exp_dir(base, OUT) / "baseline.json", {"rounds": rounds, "results": out})
+        print("\n| 시드 | 혼자 학습 (평균 / 최소~최대) | FedAvg | 데이터를 모은 중앙 학습 | 차이 (중앙 − FedAvg) |")
+        print("|---|---|---|---|---|")
+        for b in out:
+            f = b["final"]
+            print(f"| {b['seed']} | {f['local_mean']:.4f} / {f['local_min']:.4f}~{f['local_max']:.4f} | {f['fedavg']:.4f} | "
+                  f"{f['central']:.4f} | {f['central'] - f['fedavg']:+.4f} |")
+        return
 
     results = []
     for sd in args.seeds or [base["seed"]]:
